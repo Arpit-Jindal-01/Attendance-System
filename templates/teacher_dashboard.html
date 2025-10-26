@@ -1,0 +1,776 @@
+{% extends "base.html" %}
+
+{% block title %}Teacher Dashboard{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="container-fluid px-4">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="glass-card">
+                    <h1 class="display-6 fw-bold text-white mb-2">
+                        <i class="bi bi-person-workspace me-2"></i>
+                        Teacher Dashboard
+                    </h1>
+                    <p class="text-white-50 mb-0">
+                        <i class="bi bi-gear me-1"></i>
+                        Manage and monitor student attendance
+                    </p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Overall Statistics -->
+        <div class="row g-4 mb-4">
+            <div class="col-md-3">
+                <div class="glass-card stat-card">
+                    <div class="stat-icon bg-gradient-blue">
+                        <i class="bi bi-people-fill"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 class="stat-value">{{ students|length }}</h3>
+                        <p class="stat-label">Total Students</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-3">
+                <div class="glass-card stat-card">
+                    <div class="stat-icon bg-gradient-green">
+                        <i class="bi bi-check-circle-fill"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 class="stat-value">
+                            {% set good_attendance = namespace(count=0) %}
+                            {% for student in students %}
+                                {% if student.attendance_percentage and student.attendance_percentage >= 75 %}
+                                    {% set good_attendance.count = good_attendance.count + 1 %}
+                                {% endif %}
+                            {% endfor %}
+                            {{ good_attendance.count }}
+                        </h3>
+                        <p class="stat-label">Good Attendance (≥75%)</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-3">
+                <div class="glass-card stat-card">
+                    <div class="stat-icon bg-gradient-red">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 class="stat-value">
+                            {% set poor_attendance = namespace(count=0) %}
+                            {% for student in students %}
+                                {% if student.attendance_percentage and student.attendance_percentage < 50 %}
+                                    {% set poor_attendance.count = poor_attendance.count + 1 %}
+                                {% endif %}
+                            {% endfor %}
+                            {{ poor_attendance.count }}
+                        </h3>
+                        <p class="stat-label">Needs Attention (<50%)</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-3">
+                <div class="glass-card stat-card">
+                    <div class="stat-icon bg-gradient-purple">
+                        <i class="bi bi-graph-up"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 class="stat-value">
+                            {% if students %}
+                                {% set valid_percentages = [] %}
+                                {% for student in students %}
+                                    {% if student.attendance_percentage is not none %}
+                                        {% set _ = valid_percentages.append(student.attendance_percentage) %}
+                                    {% endif %}
+                                {% endfor %}
+                                {% if valid_percentages %}
+                                    {{ "%.1f"|format(valid_percentages|sum / valid_percentages|length) }}%
+                                {% else %}
+                                    0%
+                                {% endif %}
+                            {% else %}
+                                0%
+                            {% endif %}
+                        </h3>
+                        <p class="stat-label">Average Attendance</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Action Buttons -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="glass-card">
+                    <button class="btn btn-gradient me-2" data-bs-toggle="modal" data-bs-target="#addStudentModal">
+                        <i class="bi bi-person-plus-fill me-2"></i>
+                        Add New Student
+                    </button>
+                    <button class="btn btn-gradient me-2" data-bs-toggle="modal" data-bs-target="#markAttendanceModal">
+                        <i class="bi bi-check-circle me-2"></i>
+                        Mark Attendance
+                    </button>
+                    <button class="btn btn-outline-light" onclick="exportData()">
+                        <i class="bi bi-download me-2"></i>
+                        Export Data
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Students Table -->
+        <div class="row">
+            <div class="col-12">
+                <div class="glass-card">
+                    <h4 class="text-white mb-4">
+                        <i class="bi bi-table me-2"></i>
+                        Student Attendance Records
+                    </h4>
+                    
+                    <!-- Search Bar -->
+                    <div class="mb-3">
+                        <input 
+                            type="text" 
+                            class="form-control glass-input" 
+                            id="searchStudent" 
+                            placeholder="🔍 Search by name or email..."
+                            onkeyup="filterTable()"
+                        >
+                    </div>
+                    
+                    <!-- Table -->
+                    <div class="table-responsive">
+                        <table class="table table-hover glass-table" id="studentsTable">
+                            <thead>
+                                <tr>
+                                    <th><i class="bi bi-hash"></i> ID</th>
+                                    <th><i class="bi bi-person"></i> Name</th>
+                                    <th><i class="bi bi-envelope"></i> Email</th>
+                                    <th><i class="bi bi-calendar3"></i> Total Days</th>
+                                    <th><i class="bi bi-check-circle"></i> Present</th>
+                                    <th><i class="bi bi-percent"></i> Attendance</th>
+                                    <th><i class="bi bi-activity"></i> Status</th>
+                                    <th><i class="bi bi-gear"></i> Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for student in students %}
+                                <tr>
+                                    <td>{{ student.id }}</td>
+                                    <td class="fw-bold">{{ student.name }}</td>
+                                    <td>{{ student.email }}</td>
+                                    <td>{{ student.total_days or 0 }}</td>
+                                    <td>{{ student.present_days or 0 }}</td>
+                                    <td>
+                                        <span class="attendance-badge">
+                                            {{ student.attendance_percentage or 0 }}%
+                                        </span>
+                                    </td>
+                                    <td>
+                                        {% set percentage = student.attendance_percentage or 0 %}
+                                        {% if percentage >= 75 %}
+                                        <span class="badge bg-success">
+                                            <i class="bi bi-check-circle"></i> Good
+                                        </span>
+                                        {% elif percentage >= 50 %}
+                                        <span class="badge bg-warning">
+                                            <i class="bi bi-exclamation-circle"></i> Average
+                                        </span>
+                                        {% else %}
+                                        <span class="badge bg-danger">
+                                            <i class="bi bi-x-circle"></i> Poor
+                                        </span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <button 
+                                            class="btn btn-sm btn-outline-light"
+                                            onclick="viewStudentDetails({{ student.id }}, '{{ student.name }}')"
+                                            title="View Details"
+                                        >
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        <button 
+                                            class="btn btn-sm btn-outline-primary ms-1"
+                                            onclick="openQuickMarkModal({{ student.id }}, '{{ student.name }}')"
+                                            title="Mark Attendance"
+                                        >
+                                            <i class="bi bi-calendar-check"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="8" class="text-center text-white-50">
+                                        <i class="bi bi-inbox"></i> No students found
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Mark Attendance Modal -->
+<div class="modal fade" id="markAttendanceModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass-modal">
+            <div class="modal-header border-0">
+                <h5 class="modal-title text-white">
+                    <i class="bi bi-check-circle me-2"></i>
+                    Mark Attendance
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="markAttendanceForm">
+                    <div class="mb-3">
+                        <label class="form-label text-white">Student</label>
+                        <select class="form-select glass-input" id="modalStudentId" required>
+                            <option value="">Select a student...</option>
+                            {% for student in students %}
+                            <option value="{{ student.id }}">{{ student.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label text-white">Date</label>
+                        <input type="date" class="form-control glass-input" id="modalDate" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label text-white">Status</label>
+                        <div class="role-selector">
+                            <input type="radio" class="btn-check" name="modalStatus" id="statusPresent" value="present" checked>
+                            <label class="btn btn-role" for="statusPresent">
+                                <i class="bi bi-check-circle"></i>
+                                <span>Present</span>
+                            </label>
+                            
+                            <input type="radio" class="btn-check" name="modalStatus" id="statusAbsent" value="absent">
+                            <label class="btn btn-role" for="statusAbsent">
+                                <i class="bi bi-x-circle"></i>
+                                <span>Absent</span>
+                            </label>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-gradient" onclick="submitAttendance()">
+                    <i class="bi bi-check-lg me-2"></i>
+                    Mark Attendance
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Student Modal -->
+<div class="modal fade" id="addStudentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass-modal">
+            <div class="modal-header border-0">
+                <h5 class="modal-title text-white">
+                    <i class="bi bi-person-plus-fill me-2"></i>
+                    Add New Student
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addStudentForm">
+                    <div class="mb-3">
+                        <label class="form-label text-white">
+                            <i class="bi bi-person me-1"></i>
+                            Full Name
+                        </label>
+                        <input 
+                            type="text" 
+                            class="form-control glass-input" 
+                            id="studentName" 
+                            placeholder="Enter student name"
+                            required
+                        >
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label text-white">
+                            <i class="bi bi-envelope me-1"></i>
+                            Email Address
+                        </label>
+                        <input 
+                            type="email" 
+                            class="form-control glass-input" 
+                            id="studentEmail" 
+                            placeholder="Enter email address"
+                            required
+                        >
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label text-white">
+                            <i class="bi bi-lock me-1"></i>
+                            Initial Password
+                        </label>
+                        <input 
+                            type="text" 
+                            class="form-control glass-input" 
+                            id="studentPassword" 
+                            placeholder="Default: password123"
+                            value="password123"
+                        >
+                        <small class="text-white-50">Student can change this after first login</small>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-gradient" onclick="submitNewStudent()">
+                    <i class="bi bi-plus-lg me-2"></i>
+                    Add Student
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Mark Modal -->
+<div class="modal fade" id="quickMarkModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass-modal">
+            <div class="modal-header border-0">
+                <h5 class="modal-title text-white">
+                    <i class="bi bi-calendar-check me-2"></i>
+                    Mark Attendance - <span id="quickMarkStudentName"></span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="quickMarkForm">
+                    <input type="hidden" id="quickMarkStudentId">
+                    
+                    <div class="mb-4">
+                        <label class="form-label text-white">
+                            <i class="bi bi-calendar3 me-1"></i>
+                            Select Date
+                        </label>
+                        <input 
+                            type="date" 
+                            class="form-control glass-input" 
+                            id="quickMarkDate" 
+                            required
+                        >
+                        <small class="text-white-50">Choose the date for attendance marking</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label text-white mb-3">
+                            <i class="bi bi-check-square me-1"></i>
+                            Attendance Status
+                        </label>
+                        <div class="role-selector">
+                            <input type="radio" class="btn-check" name="quickMarkStatus" id="quickStatusPresent" value="present" checked>
+                            <label class="btn btn-role" for="quickStatusPresent">
+                                <i class="bi bi-check-circle-fill" style="color: #43e97b;"></i>
+                                <span>Present</span>
+                            </label>
+                            
+                            <input type="radio" class="btn-check" name="quickMarkStatus" id="quickStatusAbsent" value="absent">
+                            <label class="btn btn-role" for="quickStatusAbsent">
+                                <i class="bi bi-x-circle-fill" style="color: #fa709a;"></i>
+                                <span>Absent</span>
+                            </label>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-gradient" onclick="submitQuickMark()">
+                    <i class="bi bi-save me-2"></i>
+                    Save Attendance
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Student Details Modal -->
+<div class="modal fade" id="studentDetailsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content glass-modal">
+            <div class="modal-header border-0">
+                <h5 class="modal-title text-white">
+                    <i class="bi bi-person-circle me-2"></i>
+                    <span id="detailStudentName">Student Details</span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Loading State -->
+                <div id="detailsLoading" class="text-center py-5">
+                    <div class="spinner-border text-light" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="text-white mt-3">Loading student details...</p>
+                </div>
+                
+                <!-- Content -->
+                <div id="detailsContent" style="display: none;">
+                    <!-- Student Info -->
+                    <div class="glass-card mb-3">
+                        <h6 class="text-white mb-3">
+                            <i class="bi bi-info-circle me-2"></i>
+                            Student Information
+                        </h6>
+                        <p class="text-white mb-2">
+                            <i class="bi bi-envelope me-2"></i>
+                            <span id="detailEmail"></span>
+                        </p>
+                        <p class="text-white mb-0">
+                            <i class="bi bi-hash me-2"></i>
+                            Student ID: <span id="detailId"></span>
+                        </p>
+                    </div>
+                    
+                    <!-- Statistics -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-3 col-6">
+                            <div class="glass-card text-center">
+                                <div class="stat-icon-small bg-gradient-blue mx-auto mb-2">
+                                    <i class="bi bi-calendar3"></i>
+                                </div>
+                                <h4 class="text-white mb-1" id="detailTotalDays">0</h4>
+                                <small class="text-white-50">Total Days</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <div class="glass-card text-center">
+                                <div class="stat-icon-small bg-gradient-green mx-auto mb-2">
+                                    <i class="bi bi-check-circle"></i>
+                                </div>
+                                <h4 class="text-white mb-1" id="detailPresentDays">0</h4>
+                                <small class="text-white-50">Present</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <div class="glass-card text-center">
+                                <div class="stat-icon-small bg-gradient-red mx-auto mb-2">
+                                    <i class="bi bi-x-circle"></i>
+                                </div>
+                                <h4 class="text-white mb-1" id="detailAbsentDays">0</h4>
+                                <small class="text-white-50">Absent</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <div class="glass-card text-center">
+                                <div class="stat-icon-small bg-gradient-purple mx-auto mb-2">
+                                    <i class="bi bi-percent"></i>
+                                </div>
+                                <h4 class="text-white mb-1" id="detailPercentage">0%</h4>
+                                <small class="text-white-50">Attendance</small>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Monthly Breakdown -->
+                    <div class="glass-card mb-3">
+                        <h6 class="text-white mb-3">
+                            <i class="bi bi-calendar-month me-2"></i>
+                            Monthly Breakdown
+                        </h6>
+                        <div id="monthlyBreakdown" class="table-responsive">
+                            <!-- Will be populated by JS -->
+                        </div>
+                    </div>
+                    
+                    <!-- Recent Records -->
+                    <div class="glass-card">
+                        <h6 class="text-white mb-3">
+                            <i class="bi bi-clock-history me-2"></i>
+                            Recent Attendance (Last 30 Days)
+                        </h6>
+                        <div id="recentRecords" class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                            <!-- Will be populated by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // Set today's date as default for both date inputs
+    document.getElementById('modalDate').valueAsDate = new Date();
+    document.getElementById('quickMarkDate').valueAsDate = new Date();
+    
+    // Filter table function
+    function filterTable() {
+        const input = document.getElementById('searchStudent');
+        const filter = input.value.toLowerCase();
+        const table = document.getElementById('studentsTable');
+        const rows = table.getElementsByTagName('tr');
+        
+        for (let i = 1; i < rows.length; i++) {
+            const nameCell = rows[i].getElementsByTagName('td')[1];
+            const emailCell = rows[i].getElementsByTagName('td')[2];
+            
+            if (nameCell && emailCell) {
+                const nameText = nameCell.textContent || nameCell.innerText;
+                const emailText = emailCell.textContent || emailCell.innerText;
+                
+                if (nameText.toLowerCase().indexOf(filter) > -1 || 
+                    emailText.toLowerCase().indexOf(filter) > -1) {
+                    rows[i].style.display = '';
+                } else {
+                    rows[i].style.display = 'none';
+                }
+            }
+        }
+    }
+    
+    // Open quick mark modal
+    function openQuickMarkModal(studentId, studentName) {
+        // Set student info
+        document.getElementById('quickMarkStudentId').value = studentId;
+        document.getElementById('quickMarkStudentName').textContent = studentName;
+        
+        // Reset form to today and present
+        document.getElementById('quickMarkDate').valueAsDate = new Date();
+        document.getElementById('quickStatusPresent').checked = true;
+        
+        // Show modal
+        const modal = new bootstrap.Modal(document.getElementById('quickMarkModal'));
+        modal.show();
+    }
+    
+    // Submit quick mark
+    function submitQuickMark() {
+        const studentId = document.getElementById('quickMarkStudentId').value;
+        const date = document.getElementById('quickMarkDate').value;
+        const status = document.querySelector('input[name="quickMarkStatus"]:checked').value;
+        
+        if (!date) {
+            alert('Please select a date');
+            return;
+        }
+        
+        // Close modal
+        const modal = bootstrap.Modal.getInstance(document.getElementById('quickMarkModal'));
+        modal.hide();
+        
+        // Mark attendance
+        markAttendanceAPI(studentId, date, status);
+    }
+    
+    // Submit attendance from main modal
+    function submitAttendance() {
+        const studentId = document.getElementById('modalStudentId').value;
+        const date = document.getElementById('modalDate').value;
+        const status = document.querySelector('input[name="modalStatus"]:checked').value;
+        
+        if (!studentId || !date) {
+            alert('Please fill all fields');
+            return;
+        }
+        
+        markAttendanceAPI(studentId, date, status);
+    }
+    
+    // API call to mark attendance
+    function markAttendanceAPI(studentId, date, status) {
+        fetch('/api/mark_attendance', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                student_id: studentId,
+                date: date,
+                status: status
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('✓ Attendance marked successfully!');
+                location.reload();
+            } else {
+                alert('Error: ' + data.message);
+            }
+        })
+        .catch(error => {
+            alert('Error: ' + error);
+        });
+    }
+    
+    // View student details
+    function viewStudentDetails(studentId, studentName) {
+        // Show modal
+        const modal = new bootstrap.Modal(document.getElementById('studentDetailsModal'));
+        document.getElementById('detailStudentName').textContent = studentName;
+        
+        // Show loading, hide content
+        document.getElementById('detailsLoading').style.display = 'block';
+        document.getElementById('detailsContent').style.display = 'none';
+        
+        modal.show();
+        
+        // Fetch student details
+        fetch(`/api/student_details/${studentId}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Hide loading, show content
+                    document.getElementById('detailsLoading').style.display = 'none';
+                    document.getElementById('detailsContent').style.display = 'block';
+                    
+                    // Populate student info
+                    document.getElementById('detailEmail').textContent = data.student.email;
+                    document.getElementById('detailId').textContent = data.student.id;
+                    
+                    // Populate statistics
+                    document.getElementById('detailTotalDays').textContent = data.statistics.total_days;
+                    document.getElementById('detailPresentDays').textContent = data.statistics.present_days;
+                    document.getElementById('detailAbsentDays').textContent = data.statistics.absent_days;
+                    document.getElementById('detailPercentage').textContent = data.statistics.percentage + '%';
+                    
+                    // Populate monthly breakdown
+                    let monthlyHTML = '<table class="table table-sm glass-table mb-0">';
+                    monthlyHTML += '<thead><tr><th>Month</th><th>Total</th><th>Present</th><th>Percentage</th></tr></thead><tbody>';
+                    
+                    if (data.monthly_stats.length > 0) {
+                        data.monthly_stats.forEach(stat => {
+                            const monthName = new Date(stat.month + '-01').toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
+                            const badgeClass = stat.percentage >= 75 ? 'bg-success' : (stat.percentage >= 50 ? 'bg-warning' : 'bg-danger');
+                            monthlyHTML += `
+                                <tr>
+                                    <td>${monthName}</td>
+                                    <td>${stat.total}</td>
+                                    <td>${stat.present}</td>
+                                    <td><span class="badge ${badgeClass}">${stat.percentage}%</span></td>
+                                </tr>
+                            `;
+                        });
+                    } else {
+                        monthlyHTML += '<tr><td colspan="4" class="text-center text-white-50">No data available</td></tr>';
+                    }
+                    
+                    monthlyHTML += '</tbody></table>';
+                    document.getElementById('monthlyBreakdown').innerHTML = monthlyHTML;
+                    
+                    // Populate recent records
+                    let recordsHTML = '<table class="table table-sm glass-table mb-0">';
+                    recordsHTML += '<thead><tr><th>Date</th><th>Status</th><th>Time</th></tr></thead><tbody>';
+                    
+                    if (data.recent_records.length > 0) {
+                        data.recent_records.forEach(record => {
+                            const statusIcon = record.status === 'present' ? 
+                                '<i class="bi bi-check-circle-fill text-success"></i>' : 
+                                '<i class="bi bi-x-circle-fill text-danger"></i>';
+                            const statusText = record.status.charAt(0).toUpperCase() + record.status.slice(1);
+                            const dateFormatted = new Date(record.date).toLocaleDateString('en-US', { 
+                                year: 'numeric', month: 'short', day: 'numeric' 
+                            });
+                            const timeFormatted = record.timestamp ? 
+                                new Date(record.timestamp).toLocaleTimeString('en-US', { 
+                                    hour: '2-digit', minute: '2-digit' 
+                                }) : 'N/A';
+                            
+                            recordsHTML += `
+                                <tr>
+                                    <td>${dateFormatted}</td>
+                                    <td>${statusIcon} ${statusText}</td>
+                                    <td>${timeFormatted}</td>
+                                </tr>
+                            `;
+                        });
+                    } else {
+                        recordsHTML += '<tr><td colspan="3" class="text-center text-white-50">No records available</td></tr>';
+                    }
+                    
+                    recordsHTML += '</tbody></table>';
+                    document.getElementById('recentRecords').innerHTML = recordsHTML;
+                    
+                } else {
+                    alert('Error: ' + data.message);
+                    modal.hide();
+                }
+            })
+            .catch(error => {
+                alert('Error loading student details: ' + error);
+                modal.hide();
+            });
+    }
+    
+    // Submit new student
+    function submitNewStudent() {
+        const name = document.getElementById('studentName').value.trim();
+        const email = document.getElementById('studentEmail').value.trim();
+        const password = document.getElementById('studentPassword').value.trim() || 'password123';
+        
+        if (!name || !email) {
+            alert('Please fill all required fields');
+            return;
+        }
+        
+        // Basic email validation
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(email)) {
+            alert('Please enter a valid email address');
+            return;
+        }
+        
+        fetch('/api/add_student', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                name: name,
+                email: email,
+                password: password
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('✓ ' + data.message);
+                // Close modal and reload page
+                const modal = bootstrap.Modal.getInstance(document.getElementById('addStudentModal'));
+                modal.hide();
+                location.reload();
+            } else {
+                alert('Error: ' + data.message);
+            }
+        })
+        .catch(error => {
+            alert('Error: ' + error);
+        });
+    }
+    
+    // Export data function
+    function exportData() {
+        alert('Export feature\n\nThis would export all attendance data to:\n- CSV format\n- Excel format\n- PDF report\n\nFeature coming soon!');
+    }
+</script>
+{% endblock %}

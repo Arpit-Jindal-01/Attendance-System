@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block title %}Student Dashboard - {{ name }}{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="container-fluid px-4">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="glass-card">
+                    <h1 class="display-6 fw-bold text-white mb-2">
+                        <i class="bi bi-person-circle me-2"></i>
+                        Welcome, {{ name }}!
+                    </h1>
+                    <p class="text-white-50 mb-0">
+                        <i class="bi bi-calendar-check me-1"></i>
+                        Here's your attendance overview
+                    </p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Statistics Cards -->
+        <div class="row g-4 mb-4">
+            <!-- Total Days -->
+            <div class="col-md-6 col-lg-3">
+                <div class="glass-card stat-card">
+                    <div class="stat-icon bg-gradient-blue">
+                        <i class="bi bi-calendar3"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 class="stat-value">{{ total_days }}</h3>
+                        <p class="stat-label">Total Days</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Present Days -->
+            <div class="col-md-6 col-lg-3">
+                <div class="glass-card stat-card">
+                    <div class="stat-icon bg-gradient-green">
+                        <i class="bi bi-check-circle-fill"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 class="stat-value">{{ present_days }}</h3>
+                        <p class="stat-label">Days Present</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Absent Days -->
+            <div class="col-md-6 col-lg-3">
+                <div class="glass-card stat-card">
+                    <div class="stat-icon bg-gradient-red">
+                        <i class="bi bi-x-circle-fill"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 class="stat-value">{{ absent_days }}</h3>
+                        <p class="stat-label">Days Absent</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Attendance Percentage -->
+            <div class="col-md-6 col-lg-3">
+                <div class="glass-card stat-card">
+                    <div class="stat-icon bg-gradient-purple">
+                        <i class="bi bi-graph-up-arrow"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h3 class="stat-value">{{ attendance_percentage }}%</h3>
+                        <p class="stat-label">Attendance Rate</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Charts Row -->
+        <div class="row g-4">
+            <!-- Attendance Trend Chart -->
+            <div class="col-lg-8">
+                <div class="glass-card">
+                    <h4 class="text-white mb-4">
+                        <i class="bi bi-graph-up me-2"></i>
+                        Attendance Trend (Last 30 Days)
+                    </h4>
+                    <div class="chart-container">
+                        <canvas id="attendanceLineChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Attendance Distribution -->
+            <div class="col-lg-4">
+                <div class="glass-card">
+                    <h4 class="text-white mb-4">
+                        <i class="bi bi-pie-chart me-2"></i>
+                        Distribution
+                    </h4>
+                    <div class="chart-container" style="height: 300px;">
+                        <canvas id="attendancePieChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Progress Bar -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="glass-card">
+                    <h5 class="text-white mb-3">
+                        <i class="bi bi-speedometer2 me-2"></i>
+                        Overall Progress
+                    </h5>
+                    <div class="progress-wrapper">
+                        <div class="progress glass-progress">
+                            <div 
+                                class="progress-bar progress-bar-gradient" 
+                                role="progressbar" 
+                                style="width: {{ attendance_percentage }}%"
+                                aria-valuenow="{{ attendance_percentage }}" 
+                                aria-valuemin="0" 
+                                aria-valuemax="100">
+                                <span class="progress-text">{{ attendance_percentage }}%</span>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between mt-2">
+                            <small class="text-white-50">
+                                {% if attendance_percentage >= 75 %}
+                                <i class="bi bi-emoji-smile text-success"></i> Great job! Keep it up!
+                                {% elif attendance_percentage >= 50 %}
+                                <i class="bi bi-emoji-neutral text-warning"></i> Good, but can improve
+                                {% else %}
+                                <i class="bi bi-emoji-frown text-danger"></i> Needs improvement
+                                {% endif %}
+                            </small>
+                            <small class="text-white-50">
+                                <i class="bi bi-bullseye"></i> Target: 75%
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Quick Info -->
+        <div class="row mt-4 mb-5">
+            <div class="col-12">
+                <div class="glass-card-info">
+                    <i class="bi bi-info-circle me-2"></i>
+                    <span>Your attendance is automatically recorded when you scan your biometric at the device.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // Get student ID from session
+    const studentId = {{ session.user_id }};
+    
+    // Fetch attendance data and render charts
+    fetch(`/api/get_attendance?student_id=${studentId}`)
+        .then(response => response.json())
+        .then(data => {
+            // Line Chart - Attendance Trend
+            const lineCtx = document.getElementById('attendanceLineChart').getContext('2d');
+            new Chart(lineCtx, {
+                type: 'line',
+                data: {
+                    labels: data.dates.map(date => {
+                        const d = new Date(date);
+                        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                    }),
+                    datasets: [{
+                        label: 'Attendance',
+                        data: data.statuses,
+                        borderColor: 'rgba(139, 92, 246, 1)',
+                        backgroundColor: 'rgba(139, 92, 246, 0.2)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: 'rgba(139, 92, 246, 1)',
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2,
+                        pointRadius: 4,
+                        pointHoverRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            padding: 12,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: function(context) {
+                                    return context.parsed.y === 1 ? 'Present ✓' : 'Absent ✗';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 1,
+                            ticks: {
+                                stepSize: 1,
+                                color: 'rgba(255, 255, 255, 0.7)',
+                                callback: function(value) {
+                                    return value === 1 ? 'Present' : 'Absent';
+                                }
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)',
+                                drawBorder: false
+                            }
+                        },
+                        x: {
+                            ticks: {
+                                color: 'rgba(255, 255, 255, 0.7)',
+                                maxRotation: 45,
+                                minRotation: 45
+                            },
+                            grid: {
+                                display: false
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // Pie Chart - Distribution
+            const pieCtx = document.getElementById('attendancePieChart').getContext('2d');
+            const presentCount = {{ present_days }};
+            const absentCount = {{ absent_days }};
+            
+            new Chart(pieCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Present', 'Absent'],
+                    datasets: [{
+                        data: [presentCount, absentCount],
+                        backgroundColor: [
+                            'rgba(34, 197, 94, 0.8)',
+                            'rgba(239, 68, 68, 0.8)'
+                        ],
+                        borderColor: [
+                            'rgba(34, 197, 94, 1)',
+                            'rgba(239, 68, 68, 1)'
+                        ],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: 'rgba(255, 255, 255, 0.8)',
+                                padding: 20,
+                                font: {
+                                    size: 14
+                                }
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            padding: 12,
+                            cornerRadius: 8
+                        }
+                    }
+                }
+            });
+        })
+        .catch(error => {
+            console.error('Error fetching attendance data:', error);
+        });
+</script>
+{% endblock %}
